@@ -103,8 +103,12 @@ def spare_limit(config, witness):
     return blocked
 
 
-def check(row, request, rule, route):
+def check(row, request, rule, route, verdict=None):
     specification = row['attributes']
+    # Group-scoped penalty: failures concentrated in one group only remove that
+    # group's candidates. Unrelated groups keep their normal eligibility.
+    if verdict is not None and row.get('group') in verdict.risky_groups:
+        return ItemAssessment.refuse('GROUP_UNDER_CONSERVATIVE_HOLD')
     required = request.facets.get('connector')
     travel = integer(specification.get('arrival_minutes',0),'travel time',0,720)
     deadline = requested_deadline(request.facets,rule.max_travel)
@@ -120,6 +124,11 @@ def check(row, request, rule, route):
         if match is None:
             return ItemAssessment.refuse('CONNECTOR_PATH_UNAVAILABLE')
         extra, parts = match
+        # Shared transfer-chain penalty: only candidates whose actual shortest
+        # adapter path traverses a sanctioned adapter are affected, so a spare
+        # sharing a name but reached through a different chain stays eligible.
+        if verdict is not None and verdict.risky_adapters.intersection(parts):
+            return ItemAssessment.refuse('TRANSFER_CHAIN_UNDER_HOLD')
         if travel+extra>deadline:
             return ItemAssessment.refuse('REPAIR_EXCEEDS_WINDOW')
         travel += extra

@@ -12,6 +12,7 @@
 - 标题、标记、分面独立召回，按有并列处理的 RRF 合并。
 - 每个来源仅取最新有效观测，由中位数和 MAD 统计预计负载。在线得分是候选相关性与信号权重之积。`signals.origins` 声明各信号来源及退化原因计数。
 - 搜索备件和转接件的最短可用路径，并合并到店时限。通过的条目在 `operator_check` 证据中附带该场景的计算结果。
+- 保守通道按回执失败率裁决：在信号历史窗口内合并各 lane 标签的观测，仅当样本数达到 `conservative.min_samples` 且失败率的单侧 Wilson 下界超过 `conservative.failure_rate` 时切入 `conservative`；样本不足或未越界保持 `standard`，新班次小样本不会被误降级。失败集中在某个展示分组时只将该分组列入 `risk.risky_groups` 并以 `GROUP_UNDER_CONSERVATIVE_HOLD` 剔除；转接件按实际最短路径上的 adapter 判定，命中 `risk.risky_adapters` 的候选以 `TRANSFER_CHAIN_UNDER_HOLD` 拒绝，名称相似但路径不同的候补不受影响。保守 lane 下波动负载在中位数估计上叠加 `conservative.load_tightening` 倍 MAD 收紧。回执可通过可选的 `groups`、`adapters` 显式声明二次上门归因，缺省回退到该决定展示的分组。
 - 按相关性、覆盖和截止时点重排，候选上限按品类约束。候选分数必须有限，`selection_metrics` 来自当前可见集合及最终展示条目。
 
 ## 返回状态

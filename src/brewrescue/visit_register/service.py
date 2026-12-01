@@ -72,7 +72,9 @@ class Receipts:
                 return known
             output = result | {'run':request.request_id,'epoch':request.epoch,'version':request.version}
             era[request.request_id] = {'signature':request.request_hash,'at':request.at,
-                                       'route':segment,'summary':output,'outcome':None}
+                                       'route':segment,'summary':output,'outcome':None,
+                                       'groups':sorted({entry.get('group') for entry in result.get('items', ())
+                                                       if isinstance(entry,dict) and entry.get('group')})}
             return output
 
     def record_outcome(self, data):
@@ -83,8 +85,19 @@ class Receipts:
                 raise Missing('EXPOSURE_NOT_FOUND')
             if feedback.at < start['at']:
                 raise ContractError('OUTCOME_PRECEDES_REQUEST')
+            # Explicit attribution from the field receipt wins. When the desk
+            # omits the groups field entirely, fall back to every group shown on
+            # the decision; an explicitly empty list is intentional and must not
+            # be back-filled (e.g. an adapter-only failure has no group blame).
+            if feedback.groups:
+                groups = list(feedback.groups)
+            elif 'groups' in data:
+                groups = []
+            else:
+                groups = list(start.get('groups', ()))
             info = dict(event=feedback.event,run=feedback.run,epoch=feedback.epoch,at=feedback.at,
-                        failed=feedback.failed,route=start['route'])
+                        failed=feedback.failed,route=start['route'],groups=groups,
+                        adapters=list(feedback.adapters))
             existed = contents['events'].get(feedback.event)
             if existed is not None and existed != info:
                 raise Conflict('OUTCOME_ALREADY_RECORDED')
@@ -104,6 +117,32 @@ class Receipts:
                 lane['total'] += 1
                 lane['failed'] += int(receipt['failed'])
         return result
+
+    def risk_observations(self, epoch, first, last):
+        """Point-in-time outcomes split by route and by candidate group.
+
+        A single exposure can cover several displayed groups, so group tallies
+        count the run once per affected group while the route tally counts it
+        once. Only events whose half-open window ``[first, last)`` contains the
+        observation time are visible, mirroring :meth:`observations`.
+        """
+        routes, groups, adapters = {}, {}, {}
+        with self.register.update() as contents:
+            for receipt in contents['events'].values():
+                if receipt['epoch'] != epoch or not first <= receipt['at'] < last:
+                    continue
+                lane = routes.setdefault(receipt['route'], {'total':0,'failed':0})
+                lane['total'] += 1
+                lane['failed'] += int(receipt['failed'])
+                for name in receipt.get('groups', ()):
+                    cell = groups.setdefault(name, {'total':0,'failed':0})
+                    cell['total'] += 1
+                    cell['failed'] += int(receipt['failed'])
+                for stock in receipt.get('adapters', ()):
+                    cell = adapters.setdefault(stock, {'total':0,'failed':0})
+                    cell['total'] += 1
+                    cell['failed'] += int(receipt['failed'])
+        return {'routes':routes,'groups':groups,'adapters':adapters}
 
     def summary(self, epoch):
         with self.register.update() as contents:

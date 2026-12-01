@@ -209,6 +209,12 @@
       ]
     },
     "signal": {},
+    "conservative": {
+      "min_samples": 6,
+      "failure_rate": 0.35,
+      "confidence": 0.9,
+      "load_tightening": 0.25
+    },
     "operation": {
       "adapter_routes": [
         {

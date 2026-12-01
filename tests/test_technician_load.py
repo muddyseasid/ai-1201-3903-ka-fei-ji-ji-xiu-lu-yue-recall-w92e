@@ -52,3 +52,13 @@ class TestSignal(Base):
         readings = [{'source':'a','at':t,'seconds':v} for t,v in [(11997,50),(11998,53),(11999,55)]]
         _, _, verdict = self.decision(SAMPLE | {'attributes':{'load': readings}})
         self.assertEqual(verdict.origins, {'TOO_FEW_DISPATCH_REPORTS':1})
+
+    def test_conservative_lane_tightens_volatile_load(self):
+        from brewrescue.technician_load.contracts import Cohort
+        from brewrescue.technician_load.service import calibrate
+        standard = Cohort(lane='standard')
+        _, relaxed, _ = self.decision(request=self.query, stats={})
+        cohort, tightened, _ = calibrate(self.snapshot, self.query, [self.hit], {},
+                                         Cohort(lane='conservative'))
+        self.assertEqual(cohort.lane, 'conservative')
+        self.assertLess(tightened[0].signal, relaxed[0].signal)

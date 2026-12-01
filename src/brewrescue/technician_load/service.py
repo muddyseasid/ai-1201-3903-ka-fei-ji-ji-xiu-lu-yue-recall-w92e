@@ -2,6 +2,7 @@ from collections import Counter
 from dataclasses import replace
 import math
 
+from ..conservative_dispatch.contracts import ConservativePolicy
 from ..model import ContractError
 from .contracts import SignalPolicy
 from .load_estimator import configure, pick_route, weight
@@ -11,14 +12,16 @@ def validate(policy):
     return configure(SignalPolicy.parse(policy))
 
 
-def calibrate(snapshot, request, candidates, observations):
+def calibrate(snapshot, request, candidates, observations, cohort=None):
     policy = SignalPolicy.parse(snapshot.policy)
     limits = configure(policy)
-    cohort = pick_route(request, observations, limits)
+    if cohort is None:
+        cohort = pick_route(request, observations, limits)
+    tightening = ConservativePolicy.load(snapshot.policy).load_tightening
     report = Counter()
     adjusted = []
     for candidate in candidates:
-        value, origin = weight(candidate.row, request, cohort, policy, limits)
+        value, origin = weight(candidate.row, request, cohort, policy, limits, tightening)
         if not math.isfinite(value) or value < 0:
             raise ContractError('NON_FINITE_WEIGHT')
         report[origin] += 1
@@ -27,9 +30,9 @@ def calibrate(snapshot, request, candidates, observations):
     return cohort, adjusted, dict(report)
 
 
-def distribution(snapshot, request, hits, outcomes):
+def distribution(snapshot, request, hits, outcomes, cohort=None):
     from .contracts import WeightSummary
-    cohort, scoring, origin = calibrate(snapshot, request, hits, outcomes)
+    cohort, scoring, origin = calibrate(snapshot, request, hits, outcomes, cohort)
     return cohort, scoring, WeightSummary.result(origin, scoring)
 
 

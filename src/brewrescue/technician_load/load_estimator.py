@@ -57,7 +57,7 @@ def robust_wait(estimates, reserve):
     return estimate, spread
 
 
-def weight(row, request, cohort, policy, limits):
+def weight(row, request, cohort, policy, limits, tightening=0.0):
     reports = row['attributes'].get('load', [])
     if not isinstance(reports, list):
         return policy.baseline, 'BAD_DISPATCH_REPORTS'
@@ -68,6 +68,11 @@ def weight(row, request, cohort, policy, limits):
     if type(reserve) is not int or not 0<=reserve<=65:
         return policy.baseline,'BAD_MEASUREMENT_TOLERANCE'
     expected, spread = robust_wait(estimates,reserve)
+    # In the conservative lane volatile dispatch (the robust MAD spread) is
+    # treated as extra expected load so high-variance groups are tightened
+    # jointly with the multi-hop connector gate downstream.
+    if cohort.lane == 'conservative':
+        expected = expected + tightening * spread
     priority = 1 + .25 * (1 - min(1, expected/limits.deadline))
     factor = priority / (1 + limits.sensitivity*(expected+spread)/limits.max_report)
     return factor, 'LOAD_MEDIAN'

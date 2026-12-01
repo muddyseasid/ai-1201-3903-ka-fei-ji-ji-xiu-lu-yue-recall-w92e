@@ -12,12 +12,14 @@ from .repair_mix.service import choose_with_metrics, validate as validate_panel
 from .visit_register.contracts import RunKey, rolling_funnel
 from .visit_register.service import Receipts
 from .connector_routes.service import assess, validate as validate_operation
+from .conservative_dispatch.service import decide_lane, to_cohort, validate as validate_conservative
 
 
 def prepared(records, policy, base, changed):
     validate_audience(policy)
     validate_panel(policy)
     validate_operation(policy)
+    validate_conservative(policy)
     signal_rules(policy)
     return compile_index(records,policy,base,changed)
 
@@ -31,13 +33,22 @@ def produce(snapshot, ask, journal):
     view = replace(snapshot,rows=inspection)
     results, evidence = inspect_query(view,ask)
     window = epoch_horizon(view,ask.at)
-    traffic = journal.observations(view.epoch,window['first_observation'],window['before'])
-    lane, scorecard, descriptions = distribution(view,ask,results,traffic)
-    plan, gates = assess(view,ask,scorecard,lane)
+    observed = journal.risk_observations(view.epoch,window['first_observation'],window['before'])
+    verdict = decide_lane(view, observed)
+    lane = to_cohort(verdict)
+    lane, scorecard, descriptions = distribution(view,ask,results,observed,lane)
+    plan, gates = assess(view,ask,scorecard,lane,verdict)
     reasons = dict(Counter(excluded)+Counter(gates))
     output = choose_with_metrics(view,ask,lane,plan)
     output['route'] = lane.lane
     output['observation_window'] = window
+    output['risk'] = {'lane': verdict.lane, 'reason': verdict.reason,
+                      'risky_groups': sorted(verdict.risky_groups),
+                      'risky_adapters': sorted(verdict.risky_adapters),
+                      'lane_stat': verdict.lane_stat,
+                      'route_stats': verdict.route_stats,
+                      'group_stats': verdict.group_stats,
+                      'adapter_stats': verdict.adapter_stats}
     output.update(digest=view.digest,search=evidence,at=ask.at,filtered=reasons,recalled=len(results),
                   signals=asdict(descriptions),experiment=lane.experiment,bucket=lane.bucket,route_reason=lane.reason)
     return output

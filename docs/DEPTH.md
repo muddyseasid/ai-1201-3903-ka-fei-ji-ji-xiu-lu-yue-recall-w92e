@@ -14,6 +14,7 @@
 | M5 repair_mix | 按相关性、覆盖和截止时点重排，候选上限按品类约束 | `POST /recall-repair` | `src/brewrescue/repair_mix/contracts.py` `src/brewrescue/repair_mix/mix.py` `src/brewrescue/repair_mix/service.py` | `tests/test_repair_mix.py` |
 | M6 visit_register | 记录决定与后续结果，按窗口查阅去重后的观测 | `GET /activity` | `src/brewrescue/visit_register/contracts.py`  `src/brewrescue/visit_register/service.py` | `tests/test_visit_register.py` |
 | M7 connector_routes | 搜索备件和转接件的最短可用路径，并合并到店时限 | `POST /recall-repair` | `src/brewrescue/connector_routes/contracts.py` `src/brewrescue/connector_routes/connector_routes_rules.py` | `tests/test_connector_routes.py` |
+| M8 conservative_dispatch | 基于回执失败率的保守通道裁决，小样本不降级，组与转接链分别处罚 | `POST /recall-repair` | `src/brewrescue/conservative_dispatch/contracts.py` `src/brewrescue/conservative_dispatch/service.py` | `tests/test_conservative_dispatch.py` `tests/test_conservative_flow.py` |
 
 ## 边界回归
 
@@ -27,5 +28,9 @@
 | TRAP-50 | 通道量纲变更不应改变融合排名 | `src/brewrescue/parts_recall/service.py` | `tests/test_parts_recall.py::TestRetrieval::test_fusion_scale_invariance` |
 | TRAP-53 | 加入其他候选不改变已存在候选的信号 | `src/brewrescue/technician_load/service.py` | `tests/test_technician_load.py::TestSignal::test_candidate_invariance_in_mixed_batch` |
 | TRAP-54 | 修改字典后下游不复用上一份索引 | `src/brewrescue/parts_recall/service.py` | `tests/test_parts_recall.py::TestRetrieval::test_upstream_dictionary_replacement` |
+| TRAP-61 | 新班次小样本偶发失手被误降级成空清单 | `src/brewrescue/conservative_dispatch/contracts.py` | `tests/test_conservative_dispatch.py::TestSmallSampleGuard::test_all_failing_but_below_minimum_sample_is_not_downgraded` |
+| TRAP-62 | 以 lane 标签分队列导致切通道后失败证据无法稀释、永不恢复 | `src/brewrescue/conservative_dispatch/contracts.py` | `tests/test_conservative_dispatch.py::TestGroupScoping::test_gate_pools_lane_labels_so_cohort_can_recover` |
+| TRAP-63 | 单组失败连带处罚无关候补组 | `src/brewrescue/connector_routes/connector_routes_rules.py` | `tests/test_conservative_flow.py::TestConservativeFlow::test_breach_switches_lane_and_scopes_group_penalty` |
+| TRAP-64 | 共用转接链按名称误判，而非按实际最短路径裁决 | `src/brewrescue/connector_routes/connector_routes_rules.py` | `tests/test_connector_routes.py` 与保守通道 `TRANSFER_CHAIN_UNDER_HOLD` 场景 |
 
-发布安装同一个版本的索引、信号、限制与排序策略。服务以一次读取获得内容和实时限制，每张回执记录使用的版本与激活代际。
+发布安装同一个版本的索引、信号、限制与排序策略。服务以一次读取获得内容和实时限制，每张回执记录使用的版本与激活代际。保守通道只在合并队列样本数达到下限且失败率 Wilson 下界越界时启用；进入后波动负载按 MAD 收紧，多跳转接沿实际最短路径检查受罚转接件，组级处罚互不连带。

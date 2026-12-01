@@ -1,6 +1,6 @@
 from dataclasses import asdict, dataclass
 
-from ..model import ContractError, fingerprint, identifier, integer, mapping
+from ..model import ContractError, fingerprint, identifier, integer, mapping, strings
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,8 @@ class Exposure:
     epoch: int
     at: int
     failed: bool
+    groups: tuple = ()
+    adapters: tuple = ()
 
     @classmethod
     def parse(cls, body):
@@ -32,7 +34,9 @@ class Exposure:
         if type(row.get('failed')) is not bool:
             raise ContractError('failed: BOOLEAN_REQUIRED')
         return cls(identifier(row.get('event'), 'event'), identifier(row.get('run'), 'run'),
-                   integer(row.get('epoch'), 'epoch'), integer(row.get('at'), 'at'), row['failed'])
+                   integer(row.get('epoch'), 'epoch'), integer(row.get('at'), 'at'), row['failed'],
+                   strings(row.get('groups', []), 'outcome groups', 24),
+                   strings(row.get('adapters', []), 'outcome adapters', 30))
 
 
 def rolling_funnel(journal, epoch, at):
